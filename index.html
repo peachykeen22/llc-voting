@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLC Name Voting - Legal Tech Business</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js';
+        import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, arrayRemove } from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+
+        // 🔥 REPLACE THESE WITH YOUR FIREBASE CONFIG
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
+            messagingSenderId: "YOUR_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        
+        // Make Firebase available globally
+        window.firebase = { db, collection, doc, setDoc, getDoc, onSnapshot, updateDoc, arrayUnion, arrayRemove };
+    </script>
+
+    <style>
+        .gradient-bg { background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%); }
+        .card-hover { transition: all 0.3s ease; }
+        .card-hover:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0,0,0,0.15); }
+        .loading { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="voting-app">
+        <div class="max-w-7xl mx-auto p-4 sm:p-6 bg-gray-50 min-h-screen">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold text-gray-900 mb-3">LLC Name Voting</h1>
+                <p class="text-lg text-gray-600 mb-6">Legal Tech Business - Real-time Cross-Device Voting</p>
+                <div class="loading bg-white rounded-lg border border-gray-300 p-6">
+                    <div class="text-lg text-gray-600">🔄 Loading voting system...</div>
+                    <div class="text-sm text-gray-500 mt-2">Connecting to Firebase database</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Application state
+        let state = {
+            voterName: '',
+            isVotingEnabled: false,
+            voters: {},
+            allVotes: {},
+            showPopup: null,
+            isConnected: false,
+            nameOptions: [
+                {
+                    id: 'prima-codex',
+                    name: 'Prima Codex LLC',
+                    category: 'top-tier',
+                    description: 'First Code - foundational legal technology authority',
+                    tier: 'TOP CHOICE',
+                    pros: ['Perfect legal/tech balance', 'Clean and memorable', 'Strong trademark potential', 'Works in conservative and modern environments'],
+                    cons: ['May seem too formal for some audiences', 'Latin may not translate well internationally'],
+                    ranking: 1
+                },
+                {
+                    id: 'peach-code',
+                    name: 'Peach Code LLC',
+                    category: 'top-tier',
+                    description: 'Clean, tech-focused, memorable personal branding',
+                    tier: 'TOP CHOICE',
+                    pros: ['Strong personal branding', 'Tech credibility', 'Memorable and friendly', 'Short and brandable'],
+                    cons: ['Very personal identity tied', 'May seem informal in conservative legal settings'],
+                    ranking: 2
+                },
+                {
+                    id: 'stare-codex',
+                    name: 'Stare Codex LLC',
+                    category: 'top-tier',
+                    description: 'Precedent Code - legal precedent + programming code wordplay',
+                    tier: 'SECOND CHOICE',
+                    pros: ['Clever legal wordplay', 'Shows deep legal knowledge', 'Memorable for legal professionals', 'Strong differentiation'],
+                    cons: ['May be too clever for some', 'Requires legal knowledge to appreciate'],
+                    ranking: 3
+                },
+                {
+                    id: 'precedent-logic',
+                    name: 'Precedent Logic LLC',
+                    category: 'top-tier',
+                    description: 'Legal reasoning + systematic approach',
+                    tier: 'STRONG',
+                    pros: ['Clear legal expertise', 'Professional credibility', 'Broad appeal', 'Conservative environment friendly'],
+                    cons: ['Less distinctive', 'More traditional positioning'],
+                    ranking: 4
+                },
+                {
+                    id: 'prima-peach',
+                    name: 'Prima Peach Solutions LLC',
+                    category: 'peach-sophisticated',
+                    description: 'Sophisticated, broad scope, strong trademark potential',
+                    tier: 'SOPHISTICATED',
+                    pros: ['Legal sophistication', 'Broad business scope', 'Strong trademark potential', 'Personal but professional'],
+                    cons: ['Longer name', 'May seem unusual in legal context'],
+                    ranking: 5
+                },
+                {
+                    id: 'peach-protocol',
+                    name: 'Peach Protocol LLC',
+                    category: 'peach-tech',
+                    description: 'Legal + tech terminology crossover',
+                    tier: 'INNOVATIVE',
+                    pros: ['Tech credibility', 'Legal procedure reference', 'Unique positioning', 'Modern sound'],
+                    cons: ['May be too tech-focused', 'Protocol may confuse some'],
+                    ranking: 6
+                },
+                {
+                    id: 'habeas-codex',
+                    name: 'Habeas Codex LLC',
+                    category: 'codex-legal',
+                    description: 'Have the Code - clever play on habeas corpus + programming',
+                    tier: 'CLEVER',
+                    pros: ['Constitutional law reference', 'Programming wordplay', 'Memorable conversation starter', 'Strong trademark potential'],
+                    cons: ['May be too clever', 'Requires legal education to appreciate'],
+                    ranking: 7
+                },
+                {
+                    id: 'compliance-code',
+                    name: 'Compliance Code LLC',
+                    category: 'professional',
+                    description: 'Clear value proposition, broad application',
+                    tier: 'CLEAR VALUE',
+                    pros: ['Clear value proposition', 'Broad market appeal', 'Professional credibility', 'Regulatory focus'],
+                    cons: ['Less distinctive', 'May seem narrow focus'],
+                    ranking: 8
+                },
+                {
+                    id: 'vector-legal',
+                    name: 'Vector Legal Solutions LLC',
+                    category: 'professional',
+                    description: 'Professional, flexible scope',
+                    tier: 'CONSULTING',
+                    pros: ['Professional consulting position', 'Broad scope', 'Modern sophisticated sound', 'Scalable branding'],
+                    cons: ['Generic sounding', 'Less memorable', 'Vector may confuse some'],
+                    ranking: 9
+                },
+                {
+                    id: 'prima-folio',
+                    name: 'Prima Folio LLC',
+                    category: 'folio-legal',
+                    description: 'First Page - like Shakespeare\'s First Folio, authoritative compilation',
+                    tier: 'LITERARY',
+                    pros: ['Literary sophistication', 'Authoritative tradition', 'Shakespeare reference adds gravitas'],
+                    cons: ['Less tech connection', 'May seem old-fashioned to some'],
+                    ranking: 10
+                },
+                {
+                    id: 'legal-forge',
+                    name: 'Legal Forge LLC',
+                    category: 'innovation',
+                    description: 'Creating/building solutions',
+                    tier: 'INNOVATIVE',
+                    pros: ['Innovation and creation focus', 'Strong action verb', 'Memorable metaphor'],
+                    cons: ['May seem too aggressive', 'Forge may confuse some'],
+                    ranking: 11
+                },
+                {
+                    id: 'res-codex',
+                    name: 'Res Codex LLC',
+                    category: 'codex-legal',
+                    description: 'Final Code - play on res judicata (final judgment)',
+                    tier: 'AUTHORITATIVE',
+                    pros: ['Final judgment reference', 'Definitive solutions implication', 'Legal sophistication'],
+                    cons: ['May seem too final', 'Latin barrier for some'],
+                    ranking: 12
+                },
+                {
+                    id: 'peach-precedent',
+                    name: 'Peach Precedent LLC',
+                    category: 'peach-legal',
+                    description: 'Legal concept with alliteration',
+                    tier: 'LEGAL-FOCUSED',
+                    pros: ['Clear legal reference', 'Alliterative and memorable', 'Professional sound'],
+                    cons: ['Less tech credibility', 'May seem niche'],
+                    ranking: 13
+                },
+                {
+                    id: 'stone-logic',
+                    name: 'Stone Logic LLC',
+                    category: 'peach-subtle',
+                    description: 'Stone fruit reference, solid reasoning',
+                    tier: 'SUBTLE',
+                    pros: ['Subtle peach reference', 'Strong reasoning implication', 'Professional', 'Solid metaphor'],
+                    cons: ['Peach connection not obvious', 'May seem unrelated to legal tech'],
+                    ranking: 14
+                },
+                {
+                    id: 'sui-generis-codex',
+                    name: 'Sui Generis Codex LLC',
+                    category: 'advanced',
+                    description: 'Of Its Own Kind Code - unique, one-of-a-kind positioning',
+                    tier: 'UNIQUE',
+                    pros: ['Literally means unique', 'Excellent trademark potential', 'Highly sophisticated', 'Legal profession appeal'],
+                    cons: ['Very long name', 'Latin may be intimidating', 'Pronunciation challenges'],
+                    ranking: 15
+                }
+            ]
+        };
+
+        // Utility functions
+        function getCategoryColor(category) {
+            const colors = {
+                'top-tier': 'bg-gradient-to-r from-yellow-100 to-yellow-200 border-yellow-400 hover:from-yellow-200 hover:to-yellow-300',
+                'peach-sophisticated': 'bg-gradient-to-r from-pink-100 to-rose-200 border-pink-400 hover:from-pink-200 hover:to-rose-300',
+                'peach-tech': 'bg-gradient-to-r from-orange-100 to-orange-200 border-orange-400 hover:from-orange-200 hover:to-orange-300',
+                'peach-legal': 'bg-gradient-to-r from-red-100 to-red-200 border-red-400 hover:from-red-200 hover:to-red-300',
+                'peach-subtle': 'bg-gradient-to-r from-amber-100 to-amber-200 border-amber-400 hover:from-amber-200 hover:to-amber-300',
+                'codex-legal': 'bg-gradient-to-r from-blue-100 to-blue-200 border-blue-400 hover:from-blue-200 hover:to-blue-300',
+                'folio-legal': 'bg-gradient-to-r from-green-100 to-green-200 border-green-400 hover:from-green-200 hover:to-green-300',
+                'professional': 'bg-gradient-to-r from-gray-100 to-gray-200 border-gray-400 hover:from-gray-200 hover:to-gray-300',
+                'innovation': 'bg-gradient-to-r from-purple-100 to-purple-200 border-purple-400 hover:from-purple-200 hover:to-purple-300',
+                'advanced': 'bg-gradient-to-r from-violet-100 to-violet-200 border-violet-400 hover:from-violet-200 hover:to-violet-300'
+            };
+            return colors[category] || 'bg-gradient-to-r from-gray-100 to-gray-200 border-gray-400';
+        }
+
+        function getTierIcon(tier) {
+            const icons = {
+                'TOP CHOICE': '👑',
+                'SECOND CHOICE': '🏆',
+                'STRONG': '⭐',
+                'SOPHISTICATED': '🎯',
+                'INNOVATIVE': '💡',
+                'CLEVER': '🧠',
+                'CLEAR VALUE': '✅',
+                'CONSULTING': '💼',
+                'LITERARY': '📚',
+                'AUTHORITATIVE': '⚖️',
+                'LEGAL-FOCUSED': '📋',
+                'SUBTLE': '🤔',
+                'UNIQUE': '🦄'
+            };
+            return icons[tier] || '⭐';
+        }
+
+        // Firebase functions
+        async function initializeFirebase() {
+            try {
+                if (!window.firebase || !window.firebase.db) {
+                    throw new Error('Firebase not loaded');
+                }
+                
+                // Test connection by trying to read votes
+                const votesRef = window.firebase.doc(window.firebase.db, 'voting', 'llc-names');
+                const votesSnap = await window.firebase.getDoc(votesRef);
+                
+                if (!votesSnap.exists()) {
+                    // Initialize empty votes document
+                    await window.firebase.setDoc(votesRef, {
+                        votes: {},
+                        lastUpdated: new Date().toISOString(),
+                        totalVoters: 0
+                    });
+                }
+                
+                // Set up real-time listener
+                window.firebase.onSnapshot(votesRef, (doc) => {
+                    if (doc.exists()) {
+                        const data = doc.data();
+                        state.allVotes = data.votes || {};
+                        render();
+                    }
+                });
+                
+                state.isConnected = true;
+                render();
+                
+            } catch (error) {
+                console.error('Firebase initialization error:', error);
+                showError('Failed to connect to voting database. Please check your internet connection and Firebase configuration.');
+            }
+        }
+
+        async function saveVote(nameId, voterName, voteType, action) {
+            try {
+                const votesRef = window.firebase.doc(window.firebase.db, 'voting', 'llc-names');
+                const voterKey = `${nameId}_${voteType}`;
+                
+                if (action === 'add') {
+                    await window.firebase.updateDoc(votesRef, {
+                        [`votes.${voterKey}`]: window.firebase.arrayUnion(voterName),
+                        lastUpdated: new Date().toISOString()
+                    });
+                } else {
+                    await window.firebase.updateDoc(votesRef, {
+                        [`votes.${voterKey}`]: window.firebase.arrayRemove(voterName),
+                        lastUpdated: new Date().toISOString()
+                    });
+                }
+            } catch (error) {
+                console.error('Error saving vote:', error);
+                showError('Failed to save vote. Please try again.');
+            }
+        }
+
+        function showError(message) {
+            const errorDiv = document.createElement('div');
+            errorDiv.className = 'fixed top-4 right-4 bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded z-50';
+            errorDiv.innerHTML = `
+                <div class="flex items-center space-x-2">
+                    <span>⚠️</span>
+                    <span>${message}</span>
+                    <button onclick="this.parentElement.parentElement.remove()" class="ml-2 text-red-500 hover:text-red-700">×</button>
+                </div>
+            `;
+            document.body.appendChild(errorDiv);
+            setTimeout(() => errorDiv.remove(), 5000);
+        }
+
+        // Vote management
+        function enableVoting() {
+            const nameInput = document.getElementById('voter-name');
+            if (nameInput.value.trim()) {
+                state.voterName = nameInput.value.trim();
+                state.isVotingEnabled = true;
+                render();
+            }
+        }
+
+        async function handleVote(nameId, voteType) {
+            if (!state.isVotingEnabled || !state.isConnected) return;
+
+            const voterVotes = getUserVotes(state.voterName);
+            
+            if (voteType === 'up') {
+                const isCurrentlyUpvoted = voterVotes.upvotes.has(nameId);
+                
+                if (isCurrentlyUpvoted) {
+                    await saveVote(nameId, state.voterName, 'upvotes', 'remove');
+                } else {
+                    await saveVote(nameId, state.voterName, 'upvotes', 'add');
+                    // Remove downvote if exists
+                    if (voterVotes.downvotes.has(nameId)) {
+                        await saveVote(nameId, state.voterName, 'downvotes', 'remove');
+                    }
+                }
+                
+            } else if (voteType === 'down') {
+                const currentDownvoteCount = voterVotes.downvotes.size;
+                const isCurrentlyDownvoted = voterVotes.downvotes.has(nameId);
+                
+                if (currentDownvoteCount >= 5 && !isCurrentlyDownvoted) return;
+                
+                if (isCurrentlyDownvoted) {
+                    await saveVote(nameId, state.voterName, 'downvotes', 'remove');
+                } else {
+                    await saveVote(nameId, state.voterName, 'downvotes', 'add');
+                    // Remove upvote and favorite if exists
+                    if (voterVotes.upvotes.has(nameId)) {
+                        await saveVote(nameId, state.voterName, 'upvotes', 'remove');
+                    }
+                    if (voterVotes.favorites.has(nameId)) {
+                        await saveVote(nameId, state.voterName, 'favorites', 'remove');
+                    }
+                }
+                
+            } else if (voteType === 'favorite') {
+                if (!voterVotes.upvotes.has(nameId)) return; // Must be upvoted first
+                
+                const currentFavoriteCount = voterVotes.favorites.size;
+                const isCurrentlyFavorited = voterVotes.favorites.has(nameId);
+                
+                if (currentFavoriteCount >= 3 && !isCurrentlyFavorited) return;
+                
+                if (isCurrentlyFavorited) {
+                    await saveVote(nameId, state.voterName, 'favorites', 'remove');
+                } else {
+                    await saveVote(nameId, state.voterName, 'favorites', 'add');
+                }
+            }
+        }
+
+        function getUserVotes(voterName) {
+            const upvotes = new Set();
+            const downvotes = new Set();
+            const favorites = new Set();
+            
+            Object.entries(state.allVotes).forEach(([key, voters]) => {
+                if (Array.isArray(voters) && voters.includes(voterName)) {
+                    const [nameId, voteType] = key.split('_');
+                    if (voteType === 'upvotes') upvotes.add(nameId);
+                    else if (voteType === 'downvotes') downvotes.add(nameId);
+                    else if (voteType === 'favorites') favorites.add(nameId);
+                }
+            });
+            
+            return { upvotes, downvotes, favorites };
+        }
+
+        function calculateVoteStats() {
+            const stats = {};
+            
+            Object.entries(state.allVotes).forEach(([key, voters]) => {
+                if (Array.isArray(voters)) {
+                    const [nameId, voteType] = key.split('_');
+                    if (!stats[nameId]) stats[nameId] = { upvotes: 0, downvotes: 0, favorites: 0 };
+                    stats[nameId][voteType] = voters.length;
+                }
+            });
+            
+            return stats;
+        }
+
+        function getAllVoters() {
+            const allVoters = new Set();
+            Object.values(state.allVotes).forEach(voters => {
+                if (Array.isArray(voters)) {
+                    voters.forEach(voter => allVoters.add(voter));
+                }
+            });
+            return allVoters;
+        }
+
+        function getBadges(optionId, stats) {
+            const badges = [];
+            const allStats = calculateVoteStats();
+            
+            // Most Popular (highest upvotes)
+            const maxUpvotes = Math.max(...Object.values(allStats).map(s => s.upvotes || 0));
+            if (stats.upvotes > 0 && stats.upvotes === maxUpvotes) {
+                badges.push({ text: 'Most Popular', color: 'bg-blue-500 text-white', icon: '📈' });
+            }
+            
+            // Fan Favorite (highest favorites)
+            const maxFavorites = Math.max(...Object.values(allStats).map(s => s.favorites || 0));
+            if (stats.favorites > 0 && stats.favorites === maxFavorites) {
+                badges.push({ text: 'Fan Favorite', color: 'bg-pink-500 text-white', icon: '❤️' });
+            }
+            
+            // Top Scorer (highest net score)
+            const scores = Object.entries(allStats).map(([id, s]) => ({ 
+                id, 
+                score: s.upvotes - s.downvotes + (s.favorites * 2) 
+            }));
+            const maxScore = Math.max(...scores.map(s => s.score));
+            const thisScore = stats.upvotes - stats.downvotes + (stats.favorites * 2);
+            if (thisScore > 0 && thisScore === maxScore) {
+                badges.push({ text: 'Top Score', color: 'bg-yellow-500 text-white', icon: '🏆' });
+            }
+            
+            // Controversial (high votes, close to even)
+            if (stats.upvotes >= 3 && stats.downvotes >= 3) {
+                badges.push({ text: 'Controversial', color: 'bg-orange-500 text-white', icon: '⚡' });
+            }
+            
+            return badges;
+        }
+
+        function togglePopup(optionId) {
+            state.showPopup = state.showPopup === optionId ? null : optionId;
+            render();
+        }
+
+        function render() {
+            const app = document.getElementById('voting-app');
+            
+            if (!state.isConnected) {
+                return; // Keep loading state
+            }
+            
+            const voteStats = calculateVoteStats();
+            const currentVoter = state.isVotingEnabled ? getUserVotes(state.voterName) : { upvotes: new Set(), downvotes: new Set(), favorites: new Set() };
+            const allVoters = getAllVoters();
+            const totalVoters = allVoters.size;
+
+            app.innerHTML = `
+                <div class="max-w-7xl mx-auto p-4 sm:p-6 bg-gray-50 min-h-screen">
+                    <!-- Header -->
+                    <div class="text-center mb-6 sm:mb-8">
+                        <h1 class="text-2xl sm:text-4xl font-bold text-gray-900 mb-2 sm:mb-3">
+                            LLC Name Voting 🔥
+                        </h1>
+                        <p class="text-sm sm:text-lg text-gray-600 mb-4 sm:mb-6">
+                            Legal Tech Business - Real-time Cross-Device Voting
+                        </p>
+                        <div class="flex justify-center items-center space-x-4 text-sm text-green-600 mb-4">
+                            <span class="flex items-center space-x-1">
+                                <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                                <span>Live & Connected</span>
+                            </span>
+                            <span>${totalVoters} Active Voters</span>
+                        </div>
+                        
+                        ${!state.isVotingEnabled ? `
+                        <div class="bg-white rounded-lg border border-gray-300 p-4 sm:p-6 max-w-md mx-auto">
+                            <h3 class="text-lg font-semibold text-gray-900 mb-4">Join the Voting!</h3>
+                            <div class="flex flex-col gap-3">
+                                <input
+                                    type="text"
+                                    id="voter-name"
+                                    placeholder="Your name or initials"
+                                    class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                                    onkeypress="if(event.key==='Enter') enableVoting()"
+                                />
+                                <button
+                                    onclick="enableVoting()"
+                                    class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium"
+                                >
+                                    Start Voting
+                                </button>
+                            </div>
+                        </div>
+                        ` : `
+                        <div class="bg-white rounded-lg border border-gray-300 p-4 max-w-4xl mx-auto">
+                            <div class="grid grid-cols-2 md:grid-cols-5 gap-4 text-center">
+                                <div class="flex items-center justify-center space-x-2">
+                                    <span class="text-xl">👋</span>
+                                    <div>
+                                        <div class="font-semibold text-gray-900">${state.voterName}</div>
+                                        <div class="text-sm text-gray-600">You</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-center space-x-2">
+                                    <span class="text-xl">👥</span>
+                                    <div>
+                                        <div class="font-semibold text-gray-900">${totalVoters}</div>
+                                        <div class="text-sm text-gray-600">Total Voters</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-center space-x-2">
+                                    <span class="text-xl">👍</span>
+                                    <div>
+                                        <div class="font-semibold text-gray-900">${currentVoter.upvotes.size}</div>
+                                        <div class="text-sm text-gray-600">Your Upvotes</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-center space-x-2">
+                                    <span class="text-xl">👎</span>
+                                    <div>
+                                        <div class="font-semibold text-gray-900">${currentVoter.downvotes.size}/5</div>
+                                        <div class="text-sm text-gray-600">Your Downvotes</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-center space-x-2">
+                                    <span class="text-xl">⭐</span>
+                                    <div>
+                                        <div class="font-semibold text-gray-900">${currentVoter.favorites.size}/3</div>
+                                        <div class="text-sm text-gray-600">Your Favorites</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        `}
+                    </div>
+
+                    ${state.isVotingEnabled ? `
+                    <!-- Voting Rules -->
+                    <div class="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                        <h4 class="font-semibold text-blue-900 mb-2">Voting Rules:</h4>
+                        <div class="grid md:grid-cols-3 gap-4 text-sm text-blue-800">
+                            <div>• <strong>Thumbs Up:</strong> Unlimited, vote for any you like</div>
+                            <div>• <strong>Thumbs Down:</strong> Maximum 5 total</div>
+                            <div>• <strong>Favorites:</strong> Maximum 3, must be upvoted first</div>
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <!-- Voting Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+                        ${state.nameOptions.map(option => {
+                            const stats = voteStats[option.id] || { upvotes: 0, downvotes: 0, favorites: 0 };
+                            const isUpvoted = currentVoter.upvotes.has(option.id);
+                            const isDownvoted = currentVoter.downvotes.has(option.id);
+                            const isFavorited = currentVoter.favorites.has(option.id);
+                            const canFavorite = isUpvoted && (currentVoter.favorites.size < 3 || isFavorited);
+                            const canDownvote = currentVoter.downvotes.size < 5 || isDownvoted;
+                            const score = stats.upvotes - stats.downvotes + (stats.favorites * 2);
+                            const badges = getBadges(option.id, stats);
+                            
+                            return `
+                                <div class="relative p-4 sm:p-5 rounded-lg border-2 transition-all duration-200 ${getCategoryColor(option.category)} ${
+                                    state.showPopup === option.id ? 'ring-2 ring-blue-500 shadow-xl z-10' : ''
+                                } card-hover">
+                                    <!-- Badges -->
+                                    ${badges.length > 0 ? `
+                                        <div class="absolute -top-2 -right-2 flex flex-wrap gap-1">
+                                            ${badges.map(badge => `
+                                                <div class="${badge.color} px-2 py-1 rounded-full text-xs font-bold flex items-center space-x-1 shadow-sm">
+                                                    <span>${badge.icon}</span>
+                                                    <span>${badge.text}</span>
+                                                </div>
+                                            `).join('')}
+                                        </div>
+                                    ` : ''}
+
+                                    <!-- Header -->
+                                    <div class="flex justify-between items-start mb-3">
+                                        <span class="text-xs font-medium text-gray-600 bg-white px-2 py-1 rounded flex items-center space-x-1">
+                                            <span>${getTierIcon(option.tier)}</span>
+                                            <span>${option.tier}</span>
+                                        </span>
+                                        <div class="text-xs text-gray-500 bg-white px-2 py-1 rounded">
+                                            #${option.ranking}
+                                        </div>
+                                    </div>
+                                    
+                                    <!-- Name -->
+                                    <h3 class="font-bold text-lg text-gray-900 mb-2 leading-tight cursor-pointer" onclick="togglePopup('${option.id}')">
+                                        ${option.name}
+                                    </h3>
+                                    
+                                    <!-- Description -->
+                                    <p class="text-sm text-gray-700 italic mb-4 leading-relaxed">
+                                        ${option.description}
+                                    </p>
+                                    
+                                    <!-- Vote Stats -->
+                                    <div class="flex justify-between items-center mb-4 text-sm">
+                                        <div class="flex space-x-3 text-gray-600">
+                                            <span class="flex items-center space-x-1">
+                                                <span class="text-green-600">👍</span>
+                                                <span>${stats.upvotes}</span>
+                                            </span>
+                                            <span class="flex items-center space-x-1">
+                                                <span class="text-red-600">👎</span>
+                                                <span>${stats.downvotes}</span>
+                                            </span>
+                                            <span class="flex items-center space-x-1">
+                                                <span class="text-yellow-600">⭐</span>
+                                                <span>${stats.favorites}</span>
+                                            </span>
+                                        </div>
+                                        <div class="font-semibold text-gray-700">
+                                            Score: ${score}
+                                        </div>
+                                    </div>
+                                    
+                                    ${state.isVotingEnabled ? `
+                                    <!-- Voting Buttons -->
+                                    <div class="flex justify-center space-x-3">
+                                        <button
+                                            onclick="handleVote('${option.id}', 'up')"
+                                            class="p-3 rounded-full transition-all text-lg ${
+                                                isUpvoted 
+                                                    ? 'bg-green-500 text-white shadow-lg scale-110' 
+                                                    : 'bg-white border-2 border-gray-300 text-gray-600 hover:bg-green-50 hover:border-green-300 hover:scale-105'
+                                            }"
+                                        >
+                                            👍
+                                        </button>
+                                        
+                                        <button
+                                            onclick="handleVote('${option.id}', 'down')"
+                                            ${!canDownvote ? 'disabled' : ''}
+                                            class="p-3 rounded-full transition-all text-lg ${
+                                                isDownvoted 
+                                                    ? 'bg-red-500 text-white shadow-lg scale-110' 
+                                                    : canDownvote
+                                                    ? 'bg-white border-2 border-gray-300 text-gray-600 hover:bg-red-50 hover:border-red-300 hover:scale-105'
+                                                    : 'bg-gray-100 border-2 border-gray-200 text-gray-400 cursor-not-allowed opacity-50'
+                                            }"
+                                        >
+                                            👎
+                                        </button>
+                                        
+                                        <button
+                                            onclick="handleVote('${option.id}', 'favorite')"
+                                            ${!canFavorite ? 'disabled' : ''}
+                                            class="p-3 rounded-full transition-all text-lg ${
+                                                isFavorited 
+                                                    ? 'bg-yellow-500 text-white shadow-lg scale-110' 
+                                                    : canFavorite
+                                                    ? 'bg-white border-2 border-gray-300 text-gray-600 hover:bg-yellow-50 hover:border-yellow-300 hover:scale-105'
+                                                    : 'bg-gray-100 border-2 border-gray-200 text-gray-400 cursor-not-allowed opacity-50'
+                                            }"
+                                            title="${!isUpvoted ? "Must upvote first" : !canFavorite ? "Max 3 favorites" : "Add to favorites"}"
+                                        >
+                                            ⭐
+                                        </button>
+                                    </div>
+                                    ` : ''}
+
+                                    ${state.showPopup === option.id ? `
+                                    <!-- Popup -->
+                                    <div class="absolute top-full left-0 right-0 mt-2 p-4 bg-white border border-gray-300 rounded-lg shadow-xl z-20">
+                                        <h4 class="font-semibold text-gray-900 mb-3">Pros & Cons Analysis</h4>
+                                        <div class="grid md:grid-cols-2 gap-4 text-sm">
+                                            <div>
+                                                <h5 class="font-medium text-green-800 mb-2">✅ Pros:</h5>
+                                                <ul class="space-y-1 text-green-700">
+                                                    ${option.pros.map(pro => `
+                                                        <li class="flex items-start space-x-1">
+                                                            <span class="text-green-500 mt-1">•</span>
+                                                            <span>${pro}</span>
+                                                        </li>
+                                                    `).join('')}
+                                                </ul>
+                                            </div>
+                                            <div>
+                                                <h5 class="font-medium text-red-800 mb-2">⚠️ Cons:</h5>
+                                                <ul class="space-y-1 text-red-700">
+                                                    ${option.cons.map(con => `
+                                                        <li class="flex items-start space-x-1">
+                                                            <span class="text-red-500 mt-1">•</span>
+                                                            <span>${con}</span>
+                                                        </li>
+                                                    `).join('')}
+                                                </ul>
+                                            </div>
+                                        </div>
+                                        <button
+                                            onclick="togglePopup(null)"
+                                            class="mt-3 text-xs text-gray-500 hover:text-gray-700"
+                                        >
+                                            Click to close
+                                        </button>
+                                    </div>
+                                    ` : ''}
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+
+                    ${totalVoters > 0 ? `
+                    <!-- Results Section -->
+                    <div class="bg-white rounded-lg border border-gray-200 p-6">
+                        <h3 class="text-xl font-semibold text-gray-900 mb-4 flex items-center space-x-2">
+                            <span class="text-2xl">🏆</span>
+                            <span>Live Results (Score = Upvotes - Downvotes + Favorites×2)</span>
+                        </h3>
+                        
+                        <div class="space-y-3">
+                            ${[...state.nameOptions].sort((a, b) => {
+                                const aStats = voteStats[a.id] || { upvotes: 0, downvotes: 0, favorites: 0 };
+                                const bStats = voteStats[b.id] || { upvotes: 0, downvotes: 0, favorites: 0 };
+                                const aScore = aStats.upvotes - aStats.downvotes + (aStats.favorites * 2);
+                                const bScore = bStats.upvotes - bStats.downvotes + (bStats.favorites * 2);
+                                return bScore - aScore;
+                            }).slice(0, 10).map((option, index) => {
+                                const stats = voteStats[option.id] || { upvotes: 0, downvotes: 0, favorites: 0 };
+                                const score = stats.upvotes - stats.downvotes + (stats.favorites * 2);
+                                const maxScore = Math.max(...state.nameOptions.map(o => {
+                                    const s = voteStats[o.id] || { upvotes: 0, downvotes: 0, favorites: 0 };
+                                    return s.upvotes - s.downvotes + (s.favorites * 2);
+                                }));
+                                const percentage = maxScore > 0 ? (score / maxScore) * 100 : 0;
+                                const badges = getBadges(option.id, stats);
+                                
+                                return `
+                                    <div class="flex items-center space-x-4 p-4 bg-gray-50 rounded-lg border">
+                                        <div class="flex items-center space-x-2 w-16">
+                                            <span class="text-2xl font-bold text-gray-600">#${index + 1}</span>
+                                            ${index === 0 && score > 0 ? '<span class="text-2xl">👑</span>' : ''}
+                                        </div>
+                                        
+                                        <div class="flex-1">
+                                            <div class="flex justify-between items-center mb-2">
+                                                <div class="flex items-center space-x-3">
+                                                    <span class="font-medium text-gray-900">${option.name}</span>
+                                                    <div class="flex space-x-1">
+                                                        ${badges.map(badge => `
+                                                            <div class="${badge.color} px-2 py-1 rounded-full text-xs font-bold flex items-center space-x-1">
+                                                                <span>${badge.icon}</span>
+                                                            </div>
+                                                        `).join('')}
+                                                    </div>
+                                                </div>
+                                                <div class="text-sm text-gray-600 flex items-center space-x-4">
+                                                    <span class="text-green-600 flex items-center space-x-1">
+                                                        <span>👍</span>
+                                                        <span>${stats.upvotes}</span>
+                                                    </span>
+                                                    <span class="text-red-600 flex items-center space-x-1">
+                                                        <span>👎</span>
+                                                        <span>${stats.downvotes}</span>
+                                                    </span>
+                                                    <span class="text-yellow-600 flex items-center space-x-1">
+                                                        <span>⭐</span>
+                                                        <span>${stats.favorites}</span>
+                                                    </span>
+                                                    <span class="font-semibold text-gray-800">= ${score}</span>
+                                                </div>
+                                            </div>
+                                            
+                                            <div class="w-full bg-gray-200 rounded-full h-4">
+                                                <div 
+                                                    class="h-4 rounded-full transition-all duration-700 ${
+                                                        score > 0 ? 'bg-gradient-to-r from-blue-500 to-blue-600' : 
+                                                        score < 0 ? 'bg-gradient-to-r from-red-400 to-red-500' : 'bg-gray-400'
+                                                    }"
+                                                    style="width: ${Math.max(5, Math.abs(percentage))}%"
+                                                ></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                    ` : ''}
+
+                    <!-- Instructions -->
+                    <div class="mt-8 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                        <h4 class="font-semibold text-blue-900 mb-2">🚀 Real-Time Voting Features:</h4>
+                        <ul class="text-sm text-blue-800 space-y-1">
+                            <li>• 🔄 <strong>Live Updates:</strong> See votes change in real-time across all devices</li>
+                            <li>• 📱 <strong>Mobile Optimized:</strong> Perfect for sharing via text/WhatsApp</li>
+                            <li>• 👥 <strong>Cross-Device:</strong> Everyone's votes combine automatically</li>
+                            <li>• 🏆 <strong>Dynamic Badges:</strong> Most Popular, Fan Favorite, Top Score update live</li>
+                            <li>• ⭐ <strong>Smart Scoring:</strong> Upvotes - Downvotes + (Favorites × 2)</li>
+                        </ul>
+                    </div>
+                </div>
+            `;
+            
+            // Re-initialize Lucide icons after render
+            lucide.createIcons();
+        }
+
+        // Make functions globally available
+        window.enableVoting = enableVoting;
+        window.handleVote = handleVote;
+        window.togglePopup = togglePopup;
+
+        // Initialize when page loads
+        window.addEventListener('load', () => {
+            initializeFirebase();
+        });
+    </script>
+</body>
+</html>
